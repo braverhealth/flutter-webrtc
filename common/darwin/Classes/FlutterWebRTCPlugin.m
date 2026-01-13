@@ -16,6 +16,10 @@
 #import "FlutterRTCVideoPlatformViewFactory.h"
 #import "FlutterRTCVideoPlatformViewController.h"
 #endif
+#if TARGET_OS_IPHONE
+#import "FlutterRTCPiPVideoFrameDelegate.h"
+#import "FlutterRTCPiPBackgroundRenderer.h"
+#endif
 #import "AudioManager.h"
 
 #import <AVFoundation/AVFoundation.h>
@@ -1960,6 +1964,69 @@ static void FlutterWebRTCApplyFieldTrials(void) {
           }
         });
       });
+    } else if ([@"setPipActiveTextureId" isEqualToString:call.method]) {
+#if TARGET_OS_IPHONE
+      NSDictionary* argsMap = call.arguments;
+      NSNumber* textureId = argsMap[@"textureId"];
+      [FlutterRTCPiPManager shared].activeTextureId = textureId.longLongValue;
+      result(nil);
+#else
+      result(nil);
+#endif
+    } else if ([@"setPipActive" isEqualToString:call.method]) {
+#if TARGET_OS_IPHONE
+      NSDictionary* argsMap = call.arguments;
+      NSNumber* active = argsMap[@"active"];
+      [FlutterRTCPiPManager shared].isPipActive = active.boolValue;
+      result(nil);
+#else
+      result(nil);
+#endif
+    } else if ([@"registerPipBackgroundTrack" isEqualToString:call.method]) {
+#if TARGET_OS_IPHONE
+      NSDictionary* argsMap = call.arguments;
+      NSString* trackId = argsMap[@"trackId"];
+      NSString* streamId = argsMap[@"streamId"];
+      NSString* peerConnectionId = argsMap[@"peerConnectionId"];
+
+      RTCMediaStreamTrack* track = [self trackForId:trackId peerConnectionId:peerConnectionId];
+      if (track != nil && [track isKindOfClass:[RTCVideoTrack class]]) {
+        [[FlutterRTCPiPBackgroundRendererManager shared] registerTrack:(RTCVideoTrack*)track withTrackId:trackId];
+        result(nil);
+      } else {
+        RTCMediaStream* stream = [self streamForId:streamId peerConnectionId:peerConnectionId];
+        if (stream) {
+          for (RTCVideoTrack* videoTrack in stream.videoTracks) {
+            if ([videoTrack.trackId isEqualToString:trackId]) {
+              [[FlutterRTCPiPBackgroundRendererManager shared] registerTrack:videoTrack withTrackId:trackId];
+              result(nil);
+              return;
+            }
+          }
+        }
+        result([FlutterError errorWithCode:@"registerPipBackgroundTrack failed"
+                                   message:[NSString stringWithFormat:@"Video track not found: %@", trackId]
+                                   details:nil]);
+      }
+#else
+      result(nil);
+#endif
+    } else if ([@"unregisterPipBackgroundTrack" isEqualToString:call.method]) {
+#if TARGET_OS_IPHONE
+      NSDictionary* argsMap = call.arguments;
+      NSString* trackId = argsMap[@"trackId"];
+      [[FlutterRTCPiPBackgroundRendererManager shared] unregisterTrackWithId:trackId];
+      result(nil);
+#else
+      result(nil);
+#endif
+    } else if ([@"unregisterAllPipBackgroundTracks" isEqualToString:call.method]) {
+#if TARGET_OS_IPHONE
+      [[FlutterRTCPiPBackgroundRendererManager shared] unregisterAllTracks];
+      result(nil);
+#else
+      result(nil);
+#endif
     } else {
       if([self handleFrameCryptorMethodCall:call result:result]) {
           return;
